@@ -14,6 +14,7 @@ type BoardData = {
 
 export default function BoardArea({ initialBoard }: { initialBoard: BoardData }) {
     const [board, setBoard] = useState(initialBoard);
+    const [originalBoard, setOriginalBoard] = useState(initialBoard);
     const [selectedCardIds, setSelectedCardIds] = useState<number[]>([]);
     const [isCreatingColumn, setIsCreatingColumn] = useState(false);
     const [newColumnTitle, setNewColumnTitle] = useState("");
@@ -38,9 +39,10 @@ export default function BoardArea({ initialBoard }: { initialBoard: BoardData })
                     col.id === columnId ? { ...col, cards: [...col.cards, newCard] } : col
                 ),
             }));
-        } catch (error) {
-            console.error(error);
-            alert("ไม่สามารถสร้างการ์ดได้");
+        } catch (error: any) {
+            console.error("Error creating card:", error);
+            const errorMessage = error?.response?.data?.error || error?.message || "Unknown error";
+            alert(`ไม่สามารถสร้างการ์ดได้: ${errorMessage}`);
         }
     };
 
@@ -59,9 +61,10 @@ export default function BoardArea({ initialBoard }: { initialBoard: BoardData })
             }));
             setNewColumnTitle("");
             setIsCreatingColumn(false);
-        } catch (error) {
-            console.error(error);
-            alert("ไม่สามารถสร้างคอลัมน์ได้");
+        } catch (error: any) {
+            console.error("Error creating column:", error);
+            const errorMessage = error?.response?.data?.error || error?.message || "Unknown error";
+            alert(`ไม่สามารถสร้างคอลัมน์ได้: ${errorMessage}`);
         }
     };
 
@@ -77,9 +80,10 @@ export default function BoardArea({ initialBoard }: { initialBoard: BoardData })
                         : col
                 ),
             }));
-        } catch (error) {
-            console.error(error);
-            alert("ไม่สามารถลบการ์ดได้");
+        } catch (error: any) {
+            console.error("Error deleting card:", error);
+            const errorMessage = error?.response?.data?.error || error?.message || "Unknown error";
+            alert(`ไม่สามารถลบการ์ดได้: ${errorMessage}`);
         }
     };
 
@@ -91,9 +95,10 @@ export default function BoardArea({ initialBoard }: { initialBoard: BoardData })
                 ...prev,
                 columns: prev.columns.filter((c) => c.id !== columnId),
             }));
-        } catch (error) {
-            console.error(error);
-            alert("ไม่สามารถลบคอลัมน์ได้");
+        } catch (error: any) {
+            console.error("Error deleting column:", error);
+            const errorMessage = error?.response?.data?.error || error?.message || "Unknown error";
+            alert(`ไม่สามารถลบคอลัมน์ได้: ${errorMessage}`);
         }
     };
 
@@ -141,9 +146,62 @@ export default function BoardArea({ initialBoard }: { initialBoard: BoardData })
 
         try {
             await axios.put(`/api/cards/${cardId}`, { title: tempTitle });
-        } catch (error) {
-            console.error(error);
-            alert("ไม่สามารถอัปเดตชื่อการ์ดได้");
+        } catch (error: any) {
+            console.error("Error updating card title:", error);
+            // Revert optimistic update
+            setBoard((prev) => ({
+                ...prev,
+                columns: prev.columns.map((col) =>
+                    col.id === columnId
+                        ? {
+                              ...col,
+                              cards: col.cards.map((c) => (c.id === cardId ? { ...c, title: board.columns.find(c => c.id === columnId)?.cards.find(c => c.id === cardId)?.title || c.title } : c)),
+                          }
+                        : col
+                ),
+            }));
+            const errorMessage = error?.response?.data?.error || error?.message || "Unknown error";
+            alert(`ไม่สามารถอัปเดตชื่อการ์ดได้: ${errorMessage}`);
+        }
+    };
+
+    const updateCardStatus = async (cardId: number, status: string) => {
+        // Validate status value
+        if (!["TODO", "PROGRESS", "FINISHED"].includes(status)) {
+            console.error("Invalid status value:", status);
+            return;
+        }
+
+        // Store current state for rollback
+        const previousBoard = { ...board };
+
+        // Optimistic update
+        setBoard((prev) => ({
+            ...prev,
+            columns: prev.columns.map((col) => ({
+                ...col,
+                cards: col.cards.map((c) => (c.id === cardId ? { ...c, status: status as any } : c)),
+            })),
+        }));
+
+        try {
+            const res = await axios.put(`/api/cards/${cardId}`, {
+                status,
+            });
+            // Update with server response
+            setBoard((prev) => ({
+                ...prev,
+                columns: prev.columns.map((col) => ({
+                    ...col,
+                    cards: col.cards.map((c) => (c.id === cardId ? res.data : c)),
+                })),
+            }));
+        } catch (error: any) {
+            console.error("Error updating card status:", error);
+            // Revert optimistic update on error
+            setBoard(previousBoard);
+            const errorMessage = error?.response?.data?.details || error?.response?.data?.error || error?.message || "Unknown error";
+            alert(`ไม่สามารถอัพเดตสถานะได้: ${errorMessage}`);
         }
     };
 
@@ -167,9 +225,15 @@ export default function BoardArea({ initialBoard }: { initialBoard: BoardData })
 
         try {
             await axios.put(`/api/columns/${columnId}`, { title: tempTitle });
-        } catch (error) {
-            console.error(error);
-            alert("ไม่สามารถอัปเดตชื่อคอลัมน์ได้");
+        } catch (error: any) {
+            console.error("Error updating column title:", error);
+            // Revert optimistic update
+            setBoard((prev) => ({
+                ...prev,
+                columns: prev.columns.map((col) => (col.id === columnId ? { ...col, title: board.columns.find(c => c.id === columnId)?.title || col.title } : col)),
+            }));
+            const errorMessage = error?.response?.data?.error || error?.message || "Unknown error";
+            alert(`ไม่สามารถอัปเดตชื่อคอลัมน์ได้: ${errorMessage}`);
         }
     };
 
@@ -185,54 +249,79 @@ export default function BoardArea({ initialBoard }: { initialBoard: BoardData })
         }
 
         if (type === "card") {
-            const sourceColIndex = board.columns.findIndex(
-                (col) => col.id.toString() === source.droppableId
-            );
-            const destColIndex = board.columns.findIndex(
-                (col) => col.id.toString() === destination.droppableId
-            );
+            try {
+                const sourceColIndex = board.columns.findIndex(
+                    (col) => col.id.toString() === source.droppableId
+                );
+                const destColIndex = board.columns.findIndex(
+                    (col) => col.id.toString() === destination.droppableId
+                );
 
-            if (sourceColIndex === -1 || destColIndex === -1) return;
+                if (sourceColIndex === -1 || destColIndex === -1) {
+                    console.error("Invalid column index");
+                    return;
+                }
 
-            const sourceCol = board.columns[sourceColIndex];
-            const destCol = board.columns[destColIndex];
+                const sourceCol = board.columns[sourceColIndex];
+                const destCol = board.columns[destColIndex];
 
-            // Deep copy to avoid mutating state directly
-            const newColumns = [...board.columns];
+                // Store original state for rollback
+                const previousBoard = { ...board };
 
-            // Moving in same column
-            if (sourceCol.id === destCol.id) {
-                const newCards = Array.from(sourceCol.cards);
-                const [movedCard] = newCards.splice(source.index, 1);
-                newCards.splice(destination.index, 0, movedCard);
+                // Deep copy to avoid mutating state directly
+                const newColumns = [...board.columns];
 
-                newColumns[sourceColIndex] = { ...sourceCol, cards: newCards };
+                // Moving in same column
+                if (sourceCol.id === destCol.id) {
+                    const newCards = Array.from(sourceCol.cards);
+                    const [movedCard] = newCards.splice(source.index, 1);
+                    newCards.splice(destination.index, 0, movedCard);
 
-                setBoard({ ...board, columns: newColumns });
+                    newColumns[sourceColIndex] = { ...sourceCol, cards: newCards };
 
-                await axios.put(`/api/cards/${movedCard.id}`, {
-                    position: destination.index + 1,
-                    columnId: sourceCol.id,
-                });
-            } else {
-                // Moving to different column
-                const sourceCards = Array.from(sourceCol.cards);
-                const destCards = Array.from(destCol.cards);
-                const [movedCard] = sourceCards.splice(source.index, 1);
+                    setBoard({ ...board, columns: newColumns });
 
-                // Insert into destination at correct index
-                destCards.splice(destination.index, 0, movedCard);
+                    try {
+                        await axios.put(`/api/cards/${movedCard.id}`, {
+                            position: destination.index + 1,
+                            columnId: sourceCol.id,
+                        });
+                    } catch (error: any) {
+                        console.error("Error updating card position:", error);
+                        // Revert optimistic update
+                        setBoard(previousBoard);
+                        alert("ไม่สามารถอัพเดตตำแหน่งการ์ดได้");
+                    }
+                } else {
+                    // Moving to different column
+                    const sourceCards = Array.from(sourceCol.cards);
+                    const destCards = Array.from(destCol.cards);
+                    const [movedCard] = sourceCards.splice(source.index, 1);
 
-                newColumns[sourceColIndex] = { ...sourceCol, cards: sourceCards };
-                newColumns[destColIndex] = { ...destCol, cards: destCards };
+                    // Insert into destination at correct index
+                    destCards.splice(destination.index, 0, movedCard);
 
-                setBoard({ ...board, columns: newColumns });
+                    newColumns[sourceColIndex] = { ...sourceCol, cards: sourceCards };
+                    newColumns[destColIndex] = { ...destCol, cards: destCards };
 
-                // Update server
-                await axios.put(`/api/cards/${movedCard.id}`, {
-                    position: destination.index + 1,
-                    columnId: destCol.id,
-                });
+                    setBoard({ ...board, columns: newColumns });
+
+                    try {
+                        // Update server
+                        await axios.put(`/api/cards/${movedCard.id}`, {
+                            position: destination.index + 1,
+                            columnId: destCol.id,
+                        });
+                    } catch (error: any) {
+                        console.error("Error updating card position:", error);
+                        // Revert optimistic update
+                        setBoard(previousBoard);
+                        alert("ไม่สามารถย้ายการ์ดได้");
+                    }
+                }
+            } catch (error: any) {
+                console.error("Error in onDragEnd:", error);
+                alert("เกิดข้อผิดพลาดในการย้ายการ์ด");
             }
         }
     };
@@ -320,6 +409,21 @@ export default function BoardArea({ initialBoard }: { initialBoard: BoardData })
                                                                 title="คลิกเพื่อเลือก, คลิกสองครั้งเพื่อแก้ไข"
                                                             >
                                                                 {card.title}
+                                                            </div>
+                                                            <div className="board-card-status">
+                                                                <select
+                                                                    value={(card as any).status || "TODO"}
+                                                                    onChange={(e) => {
+                                                                        e.stopPropagation();
+                                                                        updateCardStatus(card.id, e.target.value);
+                                                                    }}
+                                                                    onClick={(e) => e.stopPropagation()}
+                                                                    className={`board-card-status-select status-${((card as any).status || "TODO").toLowerCase()}`}
+                                                                >
+                                                                    <option value="TODO">📋 TODO</option>
+                                                                    <option value="PROGRESS">🔄 Progress</option>
+                                                                    <option value="FINISHED">✅ Finished</option>
+                                                                </select>
                                                             </div>
                                                             <button
                                                                 onClick={(e) => {

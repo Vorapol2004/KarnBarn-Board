@@ -34,8 +34,13 @@ export default function Navbar() {
                 if (mounted) {
                     setBoards(res.data);
                 }
-            } catch (error) {
+            } catch (error: any) {
                 console.error("Failed to load boards:", error);
+                const errorMessage = error?.response?.data?.error || error?.message || "Unknown error";
+                // Only show alert if component is still mounted
+                if (mounted) {
+                    console.error(`Error loading boards: ${errorMessage}`);
+                }
             }
         };
         fetchBoards();
@@ -74,9 +79,10 @@ export default function Navbar() {
             setNewBoardTitle("");
             setIsCreatingBoard(false);
             router.push(`/boards/${res.data.id}`);
-        } catch (error) {
+        } catch (error: any) {
             console.error("Failed to create board:", error);
-            alert("ไม่สามารถสร้างบอร์ดได้");
+            const errorMessage = error?.response?.data?.error || error?.message || "Unknown error";
+            alert(`ไม่สามารถสร้างบอร์ดได้: ${errorMessage}`);
         }
     };
 
@@ -90,9 +96,10 @@ export default function Navbar() {
             if (pathname === `/boards/${boardId}`) {
                 router.push("/");
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error("Failed to delete board:", error);
-            alert("ไม่สามารถลบบอร์ดได้");
+            const errorMessage = error?.response?.data?.error || error?.message || "Unknown error";
+            alert(`ไม่สามารถลบบอร์ดได้: ${errorMessage}`);
         }
     };
 
@@ -112,9 +119,10 @@ export default function Navbar() {
             const res = await axios.put(`/api/boards/${boardId}`, { title: editingTitle.trim() });
             setBoards(boards.map((b) => (b.id === boardId ? res.data : b)));
             setEditingBoardId(null);
-        } catch (error) {
+        } catch (error: any) {
             console.error("Failed to update board:", error);
-            alert("ไม่สามารถแก้ไขชื่อบอร์ดได้");
+            const errorMessage = error?.response?.data?.error || error?.message || "Unknown error";
+            alert(`ไม่สามารถแก้ไขชื่อบอร์ดได้: ${errorMessage}`);
         }
     };
 
@@ -123,15 +131,7 @@ export default function Navbar() {
     return (
         <aside className={`sidebar ${collapsed ? "collapsed" : ""}`} aria-label="Sidebar">
             <div className="sidebar-top">
-                <Link href="/" className="sidebar-logo" title="Home">
-                    <Icon>
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M3 9.5L12 3l9 6.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V9.5z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                        </svg>
-                    </Icon>
-                </Link>
-
-                {!collapsed && (
+                {!collapsed ? (
                     <button
                         aria-label="Collapse sidebar"
                         className="sidebar-collapse"
@@ -142,9 +142,7 @@ export default function Navbar() {
                             <path d="M9 18l6-6-6-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
                     </button>
-                )}
-                
-                {collapsed && (
+                ) : (
                     <button
                         aria-label="Expand sidebar"
                         className="sidebar-collapse"
@@ -156,11 +154,34 @@ export default function Navbar() {
                         </svg>
                     </button>
                 )}
+
+                <Link href="/" className="sidebar-logo" title="Home">
+                    <Icon>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M3 9.5L12 3l9 6.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V9.5z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                        </svg>
+                    </Icon>
+                </Link>
             </div>
 
             <nav className="sidebar-nav">
                 {!collapsed && (
                     <>
+                        <Link 
+                            href="/dashboard" 
+                            className={`sidebar-link ${pathname === "/dashboard" ? "active" : ""}`}
+                            title="Dashboard"
+                        >
+                            <Icon>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.5"/>
+                                    <rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.5"/>
+                                    <rect x="14" y="14" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.5"/>
+                                    <rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.5"/>
+                                </svg>
+                            </Icon>
+                            <span>Dashboard</span>
+                        </Link>
                         <div className="sidebar-section-title">บอร์ดทั้งหมด</div>
                         <div className="sidebar-boards-list">
                             {boards.map((board) => (
@@ -263,18 +284,6 @@ export default function Navbar() {
                     </>
                 )}
 
-                {collapsed && (
-                    <Link href="/" className="sidebar-link" title="Boards">
-                        <Icon>
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.5"/>
-                                <rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.5"/>
-                                <rect x="14" y="14" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.5"/>
-                                <rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.5"/>
-                            </svg>
-                        </Icon>
-                    </Link>
-                )}
             </nav>
 
             <div className="sidebar-footer">

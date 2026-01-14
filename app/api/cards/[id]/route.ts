@@ -14,15 +14,24 @@ export async function PUT(
     }
 
     try {
+        // Validate status if provided
+        if (body.status && !["TODO", "PROGRESS", "FINISHED"].includes(body.status)) {
+            return NextResponse.json({ error: "Invalid status value" }, { status: 400 });
+        }
+
         const card = await prisma.card.update({
             where: { id: cardId },
-            data: body, // Allow updating title, description, position, columnId
+            data: body, // Allow updating title, description, position, columnId, status
         });
 
         return NextResponse.json(card);
-    } catch (error) {
+    } catch (error: any) {
         console.error("Error updating card:", error);
-        return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+        // Return more detailed error message
+        return NextResponse.json({ 
+            error: "Internal Server Error",
+            details: error?.message || "Unknown error"
+        }, { status: 500 });
     }
 }
 

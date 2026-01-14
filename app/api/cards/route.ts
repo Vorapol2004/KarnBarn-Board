@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 
 export async function POST(req: Request) {
     const body = await req.json();
-    const { columnId, title, description } = body;
+    const { columnId, title, description, status } = body;
 
     if (!columnId || !title) {
         return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
@@ -23,6 +23,7 @@ export async function POST(req: Request) {
                 columnId: Number(columnId),
                 title,
                 description,
+                status: status || "TODO",
                 position: newPosition,
             },
         });

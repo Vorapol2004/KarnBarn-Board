@@ -23,10 +23,17 @@ export default function HomePage() {
           "Cache-Control": "no-cache",
         }
       });
+      
+      if (!res.ok) {
+        throw new Error(`HTTP error! status: ${res.status}`);
+      }
+      
       const data = await res.json();
       setBoards(data);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to load boards:", error);
+      const errorMessage = error?.message || "Unknown error";
+      console.error(`Error loading boards: ${errorMessage}`);
     }
   }
 
@@ -65,12 +72,12 @@ export default function HomePage() {
         body: JSON.stringify({ title: t }),
       });
 
-      const data = await res.json();
       if (!res.ok) {
-        alert(data?.error ?? "ไม่สามารถสร้างบอร์ดได้");
-        setLoading(false);
-        return;
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || `HTTP error! status: ${res.status}`);
       }
+
+      const data = await res.json();
 
       // Add new board to state immediately
       setBoards([data, ...boards]);
@@ -79,13 +86,24 @@ export default function HomePage() {
       window.dispatchEvent(new CustomEvent('boardCreated'));
       
       // Then re-fetch all boards to ensure consistency
-      await loadBoards();
+      try {
+        await loadBoards();
+      } catch (loadError: any) {
+        console.error("Error reloading boards after creation:", loadError);
+        // Continue even if reload fails, since we already added the board to state
+      }
       
       setTitle("");
       setIsCreating(false);
-      router.push(`/boards/${data.id}`);
-    } catch (error) {
-      alert("ไม่สามารถสร้างบอร์ดได้");
+      
+      // Small delay to allow state updates to propagate
+      setTimeout(() => {
+        router.push(`/boards/${data.id}`);
+      }, 100);
+    } catch (error: any) {
+      console.error("Error creating board:", error);
+      const errorMessage = error?.message || "Unknown error";
+      alert(`ไม่สามารถสร้างบอร์ดได้: ${errorMessage}`);
     } finally {
       setLoading(false);
     }
